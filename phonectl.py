@@ -77,6 +77,52 @@ def capture_screenshot():
         sys.exit(1)
 
 
+def collect_logs():
+    """Collect Android system logs and save them locally."""
+    log_dir = Path(__file__).parent / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    output_file = log_dir / f"android_logs_{timestamp}.txt"
+
+    print("Collecting Android logs...")
+
+    try:
+        with output_file.open("w", encoding="utf-8") as log_file:
+            result = subprocess.run(
+                ["adb", "logcat", "-d", "-v", "threadtime"],
+                stdout=log_file,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+
+        if result.returncode != 0:
+            output_file.unlink(missing_ok=True)
+            print("Error: Log collection failed.")
+            print(result.stderr.strip() or "Unknown ADB error.")
+            sys.exit(1)
+
+        print("Log collection completed.")
+        print(f"Saved to: {output_file}")
+        print(f"Size: {output_file.stat().st_size:,} bytes")
+
+    except FileNotFoundError:
+        output_file.unlink(missing_ok=True)
+        print("Error: ADB is not installed or not on PATH.")
+        sys.exit(1)
+
+    except subprocess.TimeoutExpired:
+        output_file.unlink(missing_ok=True)
+        print("Error: Log collection timed out.")
+        sys.exit(1)
+
+    except OSError as exc:
+        print(f"Error saving logs: {exc}")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog="phonectl",
@@ -85,7 +131,13 @@ def main():
 
     parser.add_argument(
         "command",
-        choices=["devices", "info", "battery", "screenshot"],
+        choices=[
+    "devices",
+    "info",
+    "battery",
+    "screenshot",
+    "logs",
+    ],
         help="Command to execute",
     )
 
@@ -110,6 +162,9 @@ def main():
 
     elif args.command == "screenshot":
         capture_screenshot()
+
+    elif args.command == "logs":
+        collect_logs()
 
 
 if __name__ == "__main__":
