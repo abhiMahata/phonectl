@@ -1,4 +1,3 @@
-
 import argparse
 import subprocess
 import sys
@@ -132,12 +131,12 @@ def main():
     parser.add_argument(
         "command",
         choices=[
-    "devices",
-    "info",
-    "battery",
-    "screenshot",
-    "logs",
-    ],
+            "devices",
+            "info",
+            "battery",
+            "screenshot",
+            "logs",
+        ],
         help="Command to execute",
     )
 
