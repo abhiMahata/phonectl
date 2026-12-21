@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Fake adb for tests: deterministic fixtures, no hardware required."""
+
+import os
+import sys
+
+SECTION = "__PHONECTL__"
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"fake-png-payload"
+
+DEVICES = (
+    "List of devices attached\n"
+    "FAKE123456\tdevice product:fake_product model:Fake_Phone device:fake_device transport_id:1\n"
+)
+
+OVERVIEW = f"""\
+{SECTION}MODEL
+Fake_Phone
+{SECTION}MANUFACTURER
+FakeCorp
+{SECTION}ANDROID
+15
+{SECTION}SDK
+35
+{SECTION}BUILD
+FAKE.15.1
+{SECTION}SERIAL
+FAKE123456
+{SECTION}SELINUX
+Enforcing
+{SECTION}VERIFIED_BOOT
+green
+{SECTION}UID
+2000
+{SECTION}SU
+
+{SECTION}UPTIME
+12345.67 98765.43
+{SECTION}BATTERY
+Current Battery Service state:
+  AC powered: false
+  USB powered: true
+  status: 2
+  health: 2
+  level: 87
+  voltage: 4100
+  temperature: 295
+{SECTION}STORAGE
+Filesystem     1K-blocks     Used Available Use% Mounted on
+/dev/block/dm-1 116549168 47229432  69319736  41% /data
+/dev/block/dm-2 116549168 47229432  69319736  41% /sdcard
+{SECTION}MEMORY
+MemTotal:        7765892 kB
+MemFree:          512000 kB
+MemAvailable:    3145728 kB
+"""
+
+PACKAGES = f"""\
+package:/system/app/FakeSystem/FakeSystem.apk=com.fake.system
+package:/data/app/~~abc==/com.fake.user-xyz==/base.apk=com.fake.user
+package:/data/app/~~def==/com.fake.disabled-xyz==/base.apk=com.fake.disabled
+{SECTION}SYSTEM
+package:com.fake.system
+{SECTION}THIRD
+package:com.fake.user
+package:com.fake.disabled
+{SECTION}ENABLED
+package:com.fake.system
+package:com.fake.user
+{SECTION}DISABLED
+package:com.fake.disabled
+"""
+
+PS = """\
+PID USER NAME RSS
+1 root init 12345
+1234 u0_a123 com.fake.user 54321
+"""
+
+PROPS = """\
+[ro.product.model]: [Fake_Phone]
+[ro.build.version.release]: [15]
+[ro.boot.verifiedbootstate]: [green]
+"""
+
+
+def no_device():
+    return os.environ.get("FAKE_ADB_STATE") == "none"
+
+
+def handle_shell(script):
+    if no_device():
+        sys.stderr.write("error: no devices/emulators found\n")
+        return 1
+    if SECTION + "MODEL" in script:
+        sys.stdout.write(OVERVIEW)
+    elif "pm list packages" in script:
+        sys.stdout.write(PACKAGES)
+    elif script.startswith("ps "):
+        sys.stdout.write(PS)
+    elif script == "getprop":
+        sys.stdout.write(PROPS)
+    elif script.startswith(("pm disable-user", "pm enable", "pm uninstall", "am force-stop", "pm clear")):
+        print("Success")
+    elif script.startswith("getprop "):
+        print("Fake_Phone")
+    else:
+        print("")
+    return 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ["-s"]:
+        args = args[2:]
+    if not args:
+        sys.stderr.write("fake adb: missing command\n")
+        return 1
+    command, rest = args[0], args[1:]
+    if command == "devices":
+        sys.stdout.write("List of devices attached\n" if no_device() else DEVICES)
+        return 0
+    if command == "get-state":
+        if no_device():
+            sys.stderr.write("error: no devices/emulators found\n")
+            return 1
+        print("device")
+        return 0
+    if command == "shell":
+        return handle_shell(" ".join(rest))
+    if command == "exec-out":
+        if rest[:1] == ["screencap"]:
+            sys.stdout.buffer.write(PNG)
+            return 0
+        sys.stderr.write("fake adb: unsupported exec-out\n")
+        return 1
+    if command == "logcat":
+        print("12-21 22:00:00.000  1000  1000 I FakeTag : hello")
+        print("12-21 22:00:00.100  1000  1000 E FakeTag : boom")
+        return 0
+    sys.stderr.write(f"fake adb: unsupported command {command}\n")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
